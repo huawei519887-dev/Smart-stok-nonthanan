@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartStock Logistics — WMS Control Room</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --ink:#161C24;
+    --panel:#1F2733;
+    --panel-2:#28323F;
+    --line:#374252;
+    --text:#E7ECF2;
+    --muted:#8B98AA;
+    --amber:#F2A63A;
+    --amber-dim:#8A6425;
+    --teal:#3FB8A6;
+    --rose:#D97A8E;
+    --blue:#5B8DEF;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 100% -10%, rgba(91,141,239,0.10), transparent),
+      radial-gradient(1000px 500px at -10% 110%, rgba(242,166,58,0.08), transparent),
+      var(--ink);
+    color:var(--text);
+    font-family:'Inter', sans-serif;
+    min-height:100vh;
+  }
+  .mono{font-family:'IBM Plex Mono', monospace;}
+  h1,h2,h3,.display{font-family:'Space Grotesk', sans-serif;}
+
+  /* ---- Shell layout ---- */
+  .shell{display:grid; grid-template-columns:248px 1fr; min-height:100vh;}
+  @media (max-width:900px){ .shell{grid-template-columns:1fr;} .rail{position:static; height:auto;} }
+
+  .rail{
+    background:linear-gradient(180deg, var(--panel), var(--ink));
+    border-right:1px solid var(--line);
+    padding:22px 16px;
+    position:sticky; top:0; height:100vh; overflow:auto;
+  }
+  .brand{display:flex; align-items:center; gap:10px; margin-bottom:6px;}
+  .brand .mark{
+    width:34px;height:34px;border-radius:8px;
+    background:conic-gradient(from 220deg, var(--amber), var(--rose), var(--blue), var(--amber));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700; color:var(--ink); font-size:14px;
+  }
+  .brand-name{font-weight:700; font-size:15px; letter-spacing:0.2px;}
+  .brand-sub{color:var(--muted); font-size:11px; margin:2px 0 22px 44px; letter-spacing:0.4px;}
+
+  .nav-loop{position:relative; margin-top:8px;}
+  .nav-item{
+    display:flex; align-items:center; gap:10px;
+    padding:11px 12px; border-radius:10px; cursor:pointer;
+    color:var(--muted); font-size:13.5px; font-weight:500;
+    border-left:2px solid transparent;
+    transition:background .15s, color .15s, border-color .15s;
+    position:relative;
+  }
+  .nav-item:hover{background:rgba(255,255,255,0.03); color:var(--text);}
+  .nav-item.active{background:rgba(242,166,58,0.10); color:var(--amber); border-left:2px solid var(--amber);}
+  .nav-num{
+    width:20px;height:20px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:10.5px; font-family:'IBM Plex Mono',monospace;
+    background:var(--panel-2); color:var(--muted); flex:none;
+  }
+  .nav-item.active .nav-num{background:var(--amber); color:var(--ink);}
+  .nav-connector{
+    position:absolute; left:21px; top:32px; bottom:-8px; width:1px;
+    background:linear-gradient(var(--line), transparent);
+  }
+
+  .rail-foot{margin-top:26px; padding-top:16px; border-top:1px solid var(--line);}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--teal); display:inline-block; box-shadow:0 0 0 3px rgba(63,184,166,0.15);}
+
+  /* ---- Main ---- */
+  main{padding:28px 34px 60px; max-width:1180px;}
+  .topbar{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:4px; flex-wrap:wrap; gap:10px;}
+  .page-title{font-size:26px; font-weight:700; margin:0;}
+  .page-desc{color:var(--muted); font-size:13.5px; margin:6px 0 26px;}
+  .clock{color:var(--muted); font-size:12px; font-family:'IBM Plex Mono',monospace;}
+
+  .grid{display:grid; gap:16px;}
+  .cols-3{grid-template-columns:repeat(3,1fr);}
+  .cols-5{grid-template-columns:repeat(5,1fr);}
+  .cols-2{grid-template-columns:1.3fr 1fr;}
+  @media (max-width:900px){ .cols-3,.cols-5,.cols-2{grid-template-columns:1fr;} }
+
+  .card{
+    background:linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--line); border-radius:14px; padding:18px 20px;
+  }
+  .card h3{font-size:14px; margin:0 0 4px; font-weight:600; color:var(--text);}
+  .card .sub{color:var(--muted); font-size:11.5px; margin-bottom:14px;}
+
+  .kpi-value{font-size:30px; font-weight:700; font-family:'Space Grotesk',sans-serif;}
+  .kpi-label{color:var(--muted); font-size:12px; margin-top:2px;}
+  .kpi-bar{height:6px; border-radius:4px; background:var(--panel-2); margin-top:12px; overflow:hidden;}
+  .kpi-bar > div{height:100%; border-radius:4px;}
+
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  th{
+    text-align:left; color:var(--muted); font-weight:500; font-size:11px;
+    text-transform:uppercase; letter-spacing:0.5px; padding:8px 10px; border-bottom:1px solid var(--line);
+  }
+  td{padding:9px 10px; border-bottom:1px solid rgba(255,255,255,0.04); vertical-align:middle;}
+  tr:hover td{background:rgba(255,255,255,0.02);}
+  .mini{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--muted);}
+
+  .tag{
+    display:inline-block; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:600;
+  }
+  .tag.ok{background:rgba(63,184,166,0.15); color:var(--teal);}
+  .tag.warn{background:rgba(242,166,58,0.15); color:var(--amber);}
+  .tag.bad{background:rgba(217,122,142,0.15); color:var(--rose);}
+  .tag.info{background:rgba(91,141,239,0.15); color:var(--blue);}
+
+  .form-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:12px;}
+  label{display:block; font-size:11px; color:var(--muted); margin-bottom:5px; letter-spacing:0.3px;}
+  input,select{
+    width:100%; background:var(--ink); border:1px solid var(--line); border-radius:8px;
+    padding:9px 10px; color:var(--text); font-size:13px; font-family:'Inter',sans-serif;
+  }
+  input:focus,select:focus{outline:2px solid var(--amber); outline-offset:1px; border-color:var(--amber);}
+
+  button{
+    background:var(--amber); color:var(--ink); border:none; border-radius:9px;
+    padding:10px 16px; font-weight:700; font-size:13px; cursor:pointer;
+    transition:transform .1s, filter .15s;
+  }
+  button:hover{filter:brightness(1.08);}
+  button:active{transform:scale(0.98);}
+  button.ghost{background:transparent; border:1px solid var(--line); color:var(--text); font-weight:600;}
+  button.danger{background:var(--rose); color:#2A1319;}
+  button:focus-visible{outline:2px solid var(--blue); outline-offset:2px;}
+
+  .toast-wrap{position:fixed; bottom:20px; right:20px; display:flex; flex-direction:column; gap:8px; z-index:50;}
+  .toast{
+    background:var(--panel-2); border:1px solid var(--line); border-left:3px solid var(--teal);
+    padding:11px 16px; border-radius:9px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,0.35);
+    animation:slidein .25s ease;
+  }
+  .toast.err{border-left-color:var(--rose);}
+  @keyframes slidein{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
+
+  .empty{color:var(--muted); font-size:13px; padding:20px; text-align:center; border:1px dashed var(--line); border-radius:10px;}
+  .flex{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+  .section-gap{margin-top:22px;}
+  .hint{color:var(--muted); font-size:11.5px; margin-top:6px;}
+
+  ::-webkit-scrollbar{width:8px; height:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:8px;}
+
+  @media (prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important;} }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- ================= SIDEBAR ================= -->
+  <nav class="rail">
+    <div class="brand">
+      <div class="mark">S</div>
+      <div>
+        <div class="brand-name">SmartStock</div>
+      </div>
+    </div>
+    <div class="brand-sub">WMS Control Room</div>
+
+    <div class="nav-loop" id="navLoop"></div>
+
+    <div class="rail-foot">
+      <div class="flex" style="margin-bottom:8px;">
+        <span class="status-dot"></span>
+        <span class="mono" style="font-size:11.5px; color:var(--muted);">Realtime sync: active</span>
+      </div>
+      <div class="mono" style="font-size:10.5px; color:var(--muted);">Session • warehouse_staff_01</div>
+    </div>
+  </nav>
+
+  <!-- ================= MAIN ================= -->
+  <main>
+    <div class="topbar">
+      <div>
+        <h1 class="page-title" id="pageTitle">Dashboard</h1>
+      </div>
+      <div class="clock" id="clock"></div>
+    </div>
+    <p class="page-desc" id="pageDesc"></p>
+
+    <div id="view"></div>
+  </main>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* =========================================================
+   SmartStock Logistics — WMS Control Room
+   Single-file client-side simulation (in-memory state only).
+   Covers: Receiving → Put-away → Inventory → Picking/Shipping → Return
+   ========================================================= */
+
+// ---------- In-memory data store ----------
+const store = {
+  products: [
+    {sku:'SKU-1001', name:'กล่องกระดาษ A4 (500 แผ่น)', barcode:'8850001001'},
+    {sku:'SKU-1002', name:'พาเลทไม้มาตรฐาน 1.2m', barcode:'8850001002'},
+    {sku:'SKU-1003', name:'ฟิล์มยืดพันพาเลท', barcode:'8850001003'},
+    {sku:'SKU-1004', name:'กล่องพัสดุลูกฟูก S', barcode:'8850001004'},
+    {sku:'SKU-1005', name:'เทปกาวปิดกล่อง OPP', barcode:'8850001005'},
+  ],
+  locations: [
+    {code:'A-01-01', zone:'A', capacity:100, used:62},
+    {code:'A-01-02', zone:'A', capacity:100, used:88},
+    {code:'B-02-01', zone:'B', capacity:150, used:40},
+    {code:'B-02-02', zone:'B', capacity:150, used:150},
+    {code:'C-03-01', zone:'C', capacity:80, used:12},
+  ],
+  inventory: [], // {sku, location, qty}
+  movementLog: [], // {ts, type, sku, qty, location, note}
+  receivingOrders: [
+    {id:'PO-2201', supplier:'Bangkok Paper Co.', sku:'SKU-1001', qty:400, status:'pending'},
+    {id:'PO-2202', supplier:'Thai Pallet Supply', sku:'SKU-1002', qty:60, status:'pending'},
+  ],
+  pickOrders: [
+    {id:'SO-9001', customer:'ร้านค้าปลีก NorthMart', sku:'SKU-1004', qty:120, status:'awaiting_pick'},
+    {id:'SO-9002', customer:'บริษัท ABC Trading', sku:'SKU-1005', qty:60, status:'awaiting_pick'},
+  ],
+  returns: [],
+  kpi: {
+    receivingCycle: 95,
+    orderAccuracy: 99.8,
+    spaceUtil: 85,
+    turnover: 12,
+    onTime: 98
+  }
+};
+
+// seed initial inventory
+store.inventory = [
+  {sku:'SKU-1001', location:'A-01-01', qty:300},
+  {sku:'SKU-1002', location:'B-02-01', qty:40},
+  {sku:'SKU-1003', location:'A-01-02', qty:220},
+  {sku:'SKU-1004', location:'C-03-01', qty:150},
+  {sku:'SKU-1005', location:'B-02-02', qty:500},
+];
+
+function log(type, sku, qty, location, note){
+  store.movementLog.unshift({
+    ts:new Date(), type, sku, qty, location, note: note||''
+  });
+  if(store.movementLog.length>60) store.movementLog.pop();
+}
+function findInv(sku, location){
+  return store.inventory.find(i=>i.sku===sku && i.location===location);
+}
+function totalStock(sku){
+  return store.inventory.filter(i=>i.sku===sku).reduce((a,b)=>a+b.qty,0);
+}
+function productName(sku){
+  const p = store.products.find(p=>p.sku===sku);
+  return p ? p.name : sku;
+}
+function locFree(loc){ return loc.capacity - loc.used; }
+
+// ---------- Toasts ----------
+function toast(msg, isErr){
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast' + (isErr?' err':'');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; el.style.transition='opacity .3s'; setTimeout(()=>el.remove(),300); }, 3200);
+}
+
+// ---------- Navigation ----------
+const pages = [
+  {id:'dashboard', label:'Dashboard', desc:'ภาพรวมและตัวชี้วัดประสิทธิภาพของคลังสินค้าแบบเรียลไทม์'},
+  {id:'receiving', label:'การรับสินค้า', desc:'ตรวจสอบใบสั่งซื้อจากผู้ส่งมอบ และบันทึกสินค้าเข้าสู่ระบบ'},
+  {id:'putaway', label:'การจัดเก็บสินค้า', desc:'กำหนดตำแหน่งจัดเก็บและติดตามการใช้พื้นที่คลังสินค้า'},
+  {id:'inventory', label:'สินค้าคงคลัง', desc:'ติดตามสต็อกแบบเรียลไทม์ พร้อมประวัติการเคลื่อนไหว'},
+  {id:'picking', label:'หยิบและจัดส่ง', desc:'สร้างใบสั่งหยิบสินค้า ยืนยันความถูกต้อง และออกเอกสารจัดส่ง'},
+  {id:'returns', label:'การคืนสินค้า', desc:'บันทึกสินค้าคืนและเลือกวิธีจัดการที่เหมาะสม'},
+];
+let current = 'dashboard';
+
+function renderNav(){
+  const wrap = document.getElementById('navLoop');
+  wrap.innerHTML = pages.map((p,i)=>`
+    <div class="nav-item ${p.id===current?'active':''}" data-id="${p.id}">
+      <span class="nav-num">${String(i+1).padStart(2,'0')}</span>
+      <span>${p.label}</span>
+    </div>
+  `).join('');
+  wrap.querySelectorAll('.nav-item').forEach(el=>{
+    el.addEventListener('click', ()=>{ current = el.dataset.id; renderAll(); });
+  });
+}
+
+function renderAll(){
+  renderNav();
+  const p = pages.find(p=>p.id===current);
+  document.getElementById('pageTitle').textContent = p.label;
+  document.getElementById('pageDesc').textContent = p.desc;
+  const view = document.getElementById('view');
+  view.innerHTML = '';
+  ({
+    dashboard: renderDashboard,
+    receiving: renderReceiving,
+    putaway: renderPutaway,
+    inventory: renderInventory,
+    picking: renderPicking,
+    returns: renderReturns,
+  }[current])(view);
+}
+
+// ---------- Clock ----------
+function tickClock(){
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleString('th-TH', {hour12:false});
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ================= DASHBOARD ================= */
+function renderDashboard(view){
+  const usedTotal = store.locations.reduce((a,b)=>a+b.used,0);
+  const capTotal = store.locations.reduce((a,b)=>a+b.capacity,0);
+  const util = Math.round((usedTotal/capTotal)*100);
+
+  view.innerHTML = `
+    <div class="grid cols-5">
+      ${kpiCard('รอบเวลาการรับสินค้า', store.kpi.receivingCycle+'%', 'var(--blue)')}
+      ${kpiCard('ความแม่นยำการสั่งซื้อ', store.kpi.orderAccuracy+'%', 'var(--teal)')}
+      ${kpiCard('การใช้พื้นที่คลัง', util+'%', util>90?'var(--rose)':'var(--amber)')}
+      ${kpiCard('อัตราหมุนเวียนสินค้า', store.kpi.turnover+'x/ปี', 'var(--blue)')}
+      ${kpiCard('จัดส่งตรงเวลา', store.kpi.onTime+'%', 'var(--teal)')}
+    </div>
+
+    <div class="grid cols-2 section-gap">
+      <div class="card">
+        <h3>สต็อกคงเหลือรวมตาม SKU</h3>
+        <div class="sub">อัปเดตแบบเรียลไทม์จากทุกโมดูล</div>
+        ${stockTable()}
+      </div>
+      <div class="card">
+        <h3>กิจกรรมล่าสุด</h3>
+        <div class="sub">Movement log — เรียงจากล่าสุดไปเก่าสุด</div>
+        ${activityFeed()}
+      </div>
+    </div>
+  `;
+}
+
+function kpiCard(label, value, color){
+  return `
+    <div class="card">
+      <div class="kpi-value" style="color:${color}">${value}</div>
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-bar"><div style="width:${parseFloat(value)}%; background:${color};"></div></div>
+    </div>
+  `;
+}
+
+function stockTable(){
+  const rows = store.products.map(p=>{
+    const qty = totalStock(p.sku);
+    const status = qty < 100 ? '<span class="tag bad">สต็อกต่ำ</span>' : qty < 250 ? '<span class="tag warn">เฝ้าระวัง</span>' : '<span class="tag ok">ปกติ</span>';
+    return `<tr><td class="mini">${p.sku}</td><td>${p.name}</td><td class="mono">${qty.toLocaleString()}</td><td>${status}</td></tr>`;
+  }).join('');
+  return `<table><thead><tr><th>SKU</th><th>สินค้า</th><th>คงเหลือ</th><th>สถานะ</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function activityFeed(){
+  if(store.movementLog.length===0) return '<div class="empty">ยังไม่มีการเคลื่อนไหวสินค้า</div>';
+  const typeTag = {
+    receive:'<span class="tag ok">รับเข้า</span>',
+    putaway:'<span class="tag info">จัดเก็บ</span>',
+    pick:'<span class="tag warn">หยิบสินค้า</span>',
+    ship:'<span class="tag info">จัดส่ง</span>',
+    return:'<span class="tag bad">คืนสินค้า</span>',
+  };
+  return `<div style="max-height:280px; overflow:auto;">` + store.movementLog.slice(0,12).map(m=>`
+    <div style="padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.04); font-size:12.5px;">
+      <div class="flex" style="justify-content:space-between;">
+        <span>${typeTag[m.type]||m.type} <b>${m.sku}</b> × ${m.qty}</span>
+        <span class="mono" style="color:var(--muted); font-size:11px;">${m.ts.toLocaleTimeString('th-TH',{hour12:false})}</span>
+      </div>
+      <div class="mono" style="color:var(--muted); font-size:11px;">${m.location||''} ${m.note?('· '+m.note):''}</div>
+    </div>
+  `).join('') + `</div>`;
+}
+
+/* ================= RECEIVING ================= */
+function renderReceiving(view){
+  view.innerHTML = `
+    <div class="card">
+      <h3>ใบสั่งซื้อรอรับสินค้า (Purchase Orders)</h3>
+      <div class="sub">ตรวจสอบจำนวนจากผู้ส่งมอบก่อนบันทึกเข้าสู่ระบบ</div>
+      <div id="poTable"></div>
+    </div>
+  `;
+  renderPOTable();
+}
+
+function renderPOTable(){
+  const el = document.getElementById('poTable');
+  if(store.receivingOrders.length===0){ el.innerHTML='<div class="empty">ไม่มีใบสั่งซื้อค้างรับ</div>'; return; }
+  el.innerHTML = `
+    <table><thead><tr><th>เลขที่ PO</th><th>ผู้ส่งมอบ</th><th>สินค้า</th><th>จำนวนสั่ง</th><th>สถานะ</th><th></th></tr></thead>
+    <tbody>
+      ${store.receivingOrders.map(po=>`
+        <tr>
+          <td class="mono">${po.id}</td>
+          <td>${po.supplier}</td>
+          <td>${po.sku} <span style="color:var(--muted); font-size:11.5px;">— ${productName(po.sku)}</span></td>
+          <td class="mono">${po.qty}</td>
+          <td>${po.status==='pending' ? '<span class="tag warn">รอรับ</span>' : '<span class="tag ok">รับแล้ว</span>'}</td>
+          <td>${po.status==='pending' ? `<button data-po="${po.id}" class="recv-btn">สแกนรับเข้าคลัง</button>` : '—'}</td>
+        </tr>
+      `).join('')}
+    </tbody></table>
+  `;
+  el.querySelectorAll('.recv-btn').forEach(b=>{
+    b.addEventListener('click', ()=>openReceiveForm(b.dataset.po));
+  });
+}
+
+function openReceiveForm(poId){
+  const po = store.receivingOrders.find(p=>p.id===poId);
+  const el = document.getElementById('poTable');
+  const locOptions = store.locations.filter(l=>locFree(l)>0).map(l=>`<option value="${l.code}">${l.code} (ว่าง ${locFree(l)})</option>`).join('');
+  el.insertAdjacentHTML('afterbegin', `
+    <div class="card" style="margin-bottom:14px; border-color:var(--amber);">
+      <h3>ยืนยันรับสินค้า — ${po.id}</h3>
+      <div class="sub">${po.supplier} · ${po.sku} · สั่ง ${po.qty} หน่วย</div>
+      <div class="form-row">
+        <div><label>จำนวนที่รับจริง</label><input type="number" id="recvQty" value="${po.qty}" min="1"></div>
+        <div><label>ตำแหน่งจัดเก็บชั่วคราว</label><select id="recvLoc">${locOptions || '<option disabled>ไม่มีตำแหน่งว่าง</option>'}</select></div>
+      </div>
+      <div class="flex">
+        <button id="confirmRecv">ยืนยันบันทึกเข้าระบบ</button>
+        <button class="ghost" id="cancelRecv">ยกเลิก</button>
+      </div>
+      <div class="hint">ระบบจะอัปเดตสถานะแบบเรียลไทม์ทันทีที่บันทึกสำเร็จ</div>
+    </div>
+  `);
+  document.getElementById('cancelRecv').addEventListener('click', renderPOTable);
+  document.getElementById('confirmRecv').addEventListener('click', ()=>{
+    const qty = parseInt(document.getElementById('recvQty').value,10);
+    const locCode = document.getElementById('recvLoc').value;
+    if(!qty || qty<=0){ toast('กรุณาระบุจำนวนให้ถูกต้อง', true); return; }
+    if(!locCode){ toast('ไม่มีตำแหน่งว่างสำหรับจัดเก็บ', true); return; }
+    const loc = store.locations.find(l=>l.code===locCode);
+    if(locFree(loc) < qty){ toast('พื้นที่ตำแหน่งนี้ไม่พอ กรุณาเลือกตำแหน่งอื่น', true); return; }
+
+    // update inventory
+    let inv = findInv(po.sku, locCode);
+    if(inv) inv.qty += qty; else store.inventory.push({sku:po.sku, location:locCode, qty});
+    loc.used += qty;
+    po.status = 'received';
+    log('receive', po.sku, qty, locCode, `รับจาก ${po.supplier}`);
+    toast(`รับสินค้า ${po.sku} จำนวน ${qty} เข้าตำแหน่ง ${locCode} สำเร็จ`);
+    renderPOTable();
+  });
+}
+
+/* ================= PUT-AWAY ================= */
+function renderPutaway(view){
+  view.innerHTML = `
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>ย้ายตำแหน่งจัดเก็บสินค้า</h3>
+        <div class="sub">เลือกสินค้าและตำแหน่งใหม่ ระบบจะตรวจสอบพื้นที่ว่างให้อัตโนมัติ</div>
+        <div class="form-row">
+          <div><label>สินค้า (SKU)</label><select id="mvSku">${store.products.map(p=>`<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+          <div><label>จากตำแหน่ง</label><select id="mvFrom"></select></div>
+          <div><label>ไปยังตำแหน่ง</label><select id="mvTo">${store.locations.map(l=>`<option value="${l.code}">${l.code} (ว่าง ${locFree(l)})</option>`).join('')}</select></div>
+          <div><label>จำนวน</label><input type="number" id="mvQty" min="1" value="10"></div>
+        </div>
+        <button id="mvBtn">ย้ายสินค้า</button>
+        <div class="hint">ระบบเลือกตำแหน่งว่างใกล้เคียงให้อัตโนมัติเมื่อไม่ระบุปลายทาง</div>
+      </div>
+      <div class="card">
+        <h3>การใช้พื้นที่คลังตามโซน</h3>
+        <div class="sub">แจ้งเตือนอัตโนมัติเมื่อพื้นที่ใกล้เต็ม (≥90%)</div>
+        <div id="zoneUsage"></div>
+      </div>
+    </div>
+  `;
+  const skuSel = document.getElementById('mvSku');
+  function fillFrom(){
+    const sku = skuSel.value;
+    const froms = store.inventory.filter(i=>i.sku===sku && i.qty>0);
+    document.getElementById('mvFrom').innerHTML = froms.length
+      ? froms.map(i=>`<option value="${i.location}">${i.location} (มี ${i.qty})</option>`).join('')
+      : '<option disabled>ไม่มีสต็อกของสินค้านี้</option>';
+  }
+  skuSel.addEventListener('change', fillFrom);
+  fillFrom();
+
+  document.getElementById('mvBtn').addEventListener('click', ()=>{
+    const sku = document.getElementById('mvSku').value;
+    const from = document.getElementById('mvFrom').value;
+    const to = document.getElementById('mvTo').value;
+    const qty = parseInt(document.getElementById('mvQty').value,10);
+    if(from===to){ toast('ตำแหน่งต้นทางและปลายทางต้องต่างกัน', true); return; }
+    const invFrom = findInv(sku, from);
+    if(!invFrom || invFrom.qty < qty){ toast('สินค้าที่ตำแหน่งต้นทางไม่พอ', true); return; }
+    const locTo = store.locations.find(l=>l.code===to);
+    if(locFree(locTo) < qty){ toast(`ตำแหน่ง ${to} มีพื้นที่ไม่พอ`, true); return; }
+
+    invFrom.qty -= qty;
+    const locFrom = store.locations.find(l=>l.code===from);
+    locFrom.used -= qty;
+    let invTo = findInv(sku, to);
+    if(invTo) invTo.qty += qty; else store.inventory.push({sku, location:to, qty});
+    locTo.used += qty;
+    log('putaway', sku, qty, `${from} → ${to}`);
+    toast(`ย้าย ${sku} จำนวน ${qty} จาก ${from} ไป ${to} สำเร็จ`);
+    renderPutaway(view);
+  });
+
+  renderZoneUsage();
+}
+
+function renderZoneUsage(){
+  const el = document.getElementById('zoneUsage');
+  el.innerHTML = store.locations.map(l=>{
+    const pct = Math.round((l.used/l.capacity)*100);
+    const color = pct>=90 ? 'var(--rose)' : pct>=70 ? 'var(--amber)' : 'var(--teal)';
+    return `
+      <div style="margin-bottom:14px;">
+        <div class="flex" style="justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+          <span class="mono">${l.code} <span style="color:var(--muted);">(โซน ${l.zone})</span></span>
+          <span class="mono" style="color:${color}">${pct}% ${pct>=90?'⚠ ใกล้เต็ม':''}</span>
+        </div>
+        <div class="kpi-bar"><div style="width:${pct}%; background:${color};"></div></div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ================= INVENTORY ================= */
+function renderInventory(view){
+  view.innerHTML = `
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>สต็อกคงเหลือแยกตามตำแหน่ง</h3>
+        <div class="sub">Real-time inventory ตรวจสอบตาม SKU / Location</div>
+        <table><thead><tr><th>SKU</th><th>สินค้า</th><th>ตำแหน่ง</th><th>คงเหลือ</th></tr></thead>
+        <tbody>
+          ${store.inventory.filter(i=>i.qty>0).map(i=>`
+            <tr><td class="mono">${i.sku}</td><td>${productName(i.sku)}</td><td class="mono">${i.location}</td><td class="mono">${i.qty}</td></tr>
+          `).join('')}
+        </tbody></table>
+      </div>
+      <div class="card">
+        <h3>ตรวจนับสต็อก (Reconciliation)</h3>
+        <div class="sub">เปรียบเทียบยอดในระบบกับยอดตรวจนับจริง</div>
+        <div class="form-row">
+          <div><label>สินค้า (SKU)</label><select id="rcSku">${store.products.map(p=>`<option value="${p.sku}">${p.sku}</option>`).join('')}</select></div>
+          <div><label>ตำแหน่ง</label><select id="rcLoc">${store.locations.map(l=>`<option value="${l.code}">${l.code}</option>`).join('')}</select></div>
+          <div><label>ยอดนับจริง</label><input type="number" id="rcActual" min="0" value="0"></div>
+        </div>
+        <button id="rcBtn">บันทึกผลตรวจนับ</button>
+        <div id="rcResult" class="hint"></div>
+      </div>
+    </div>
+    <div class="card section-gap">
+      <h3>ประวัติการเคลื่อนไหวสินค้าทั้งหมด (Audit Trail)</h3>
+      <div class="sub">บันทึกทุกการเข้า-ออกของสินค้าเพื่อความโปร่งใสในการตรวจสอบ</div>
+      ${activityFeed()}
+    </div>
+  `;
+  document.getElementById('rcBtn').addEventListener('click', ()=>{
+    const sku = document.getElementById('rcSku').value;
+    const loc = document.getElementById('rcLoc').value;
+    const actual = parseInt(document.getElementById('rcActual').value,10) || 0;
+    const inv = findInv(sku, loc);
+    const system = inv ? inv.qty : 0;
+    const diff = actual - system;
+    const result = document.getElementById('rcResult');
+    if(diff===0){
+      result.innerHTML = `<span class="tag ok">ตรงกัน</span> ยอดระบบ ${system} = ยอดนับจริง ${actual}`;
+    } else {
+      result.innerHTML = `<span class="tag bad">พบส่วนต่าง</span> ระบบ ${system} vs นับจริง ${actual} (${diff>0?'+':''}${diff})`;
+      if(inv) inv.qty = actual; else if(actual>0) store.inventory.push({sku, location:loc, qty:actual});
+      log('putaway', sku, diff, loc, 'ปรับปรุงยอดจากการตรวจนับ');
+      toast('ปรับปรุงยอดสต็อกตามผลตรวจนับแล้ว');
+    }
+  });
+}
+
+/* ================= PICKING & SHIPPING ================= */
+function renderPicking(view){
+  view.innerHTML = `
+    <div class="card">
+      <h3>ใบสั่งขายรอหยิบสินค้า (Sales Orders)</h3>
+      <div class="sub">ยืนยันการหยิบสินค้าให้ถูกต้องก่อนออกเอกสารจัดส่ง</div>
+      <div id="soTable"></div>
+    </div>
+  `;
+  renderSOTable();
+}
+
+function renderSOTable(){
+  const el = document.getElementById('soTable');
+  const active = store.pickOrders.filter(o=>o.status!=='shipped');
+  if(active.length===0){ el.innerHTML='<div class="empty">ไม่มีใบสั่งขายค้างดำเนินการ</div>'; return; }
+  el.innerHTML = `
+    <table><thead><tr><th>เลขที่ SO</th><th>ลูกค้า</th><th>สินค้า</th><th>จำนวน</th><th>สถานะ</th><th></th></tr></thead>
+    <tbody>
+      ${store.pickOrders.map(o=>`
+        <tr>
+          <td class="mono">${o.id}</td>
+          <td>${o.customer}</td>
+          <td>${o.sku} <span style="color:var(--muted); font-size:11.5px;">— ${productName(o.sku)}</span></td>
+          <td class="mono">${o.qty}</td>
+          <td>${statusTag(o.status)}</td>
+          <td>${actionButton(o)}</td>
+        </tr>
+      `).join('')}
+    </tbody></table>
+  `;
+  el.querySelectorAll('.pick-btn').forEach(b=>b.addEventListener('click', ()=>doPick(b.dataset.id)));
+  el.querySelectorAll('.ship-btn').forEach(b=>b.addEventListener('click', ()=>doShip(b.dataset.id)));
+}
+function statusTag(s){
+  return {
+    awaiting_pick:'<span class="tag warn">รอหยิบสินค้า</span>',
+    picked:'<span class="tag info">หยิบแล้ว รอจัดส่ง</span>',
+    shipped:'<span class="tag ok">จัดส่งแล้ว</span>',
+  }[s];
+}
+function actionButton(o){
+  if(o.status==='awaiting_pick') return `<button data-id="${o.id}" class="pick-btn">สแกนยืนยันหยิบสินค้า</button>`;
+  if(o.status==='picked') return `<button data-id="${o.id}" class="ship-btn">ออกเอกสารจัดส่ง</button>`;
+  return '<span class="mono" style="color:var(--muted);">เสร็จสิ้น</span>';
+}
+function doPick(id){
+  const o = store.pickOrders.find(o=>o.id===id);
+  const totalAvail = totalStock(o.sku);
+  if(totalAvail < o.qty){ toast(`สต็อก ${o.sku} ไม่พอสำหรับหยิบ (มี ${totalAvail}, ต้องการ ${o.qty})`, true); return; }
+  // deduct from locations with stock (simple FIFO across locations)
+  let remaining = o.qty;
+  for(const inv of store.inventory){
+    if(inv.sku===o.sku && remaining>0 && inv.qty>0){
+      const take = Math.min(inv.qty, remaining);
+      inv.qty -= take; remaining -= take;
+      const loc = store.locations.find(l=>l.code===inv.location);
+      if(loc) loc.used -= take;
+    }
+  }
+  o.status = 'picked';
+  log('pick', o.sku, o.qty, '', `ยืนยันหยิบสำหรับ ${o.id}`);
+  toast(`ยืนยันหยิบสินค้า ${o.sku} จำนวน ${o.qty} สำหรับ ${o.id} สำเร็จ`);
+  renderSOTable();
+}
+function doShip(id){
+  const o = store.pickOrders.find(o=>o.id===id);
+  o.status = 'shipped';
+  log('ship', o.sku, o.qty, '', `ออกเอกสารจัดส่งให้ ${o.customer}`);
+  toast(`ออกเอกสารจัดส่ง ${o.id} ให้ ${o.customer} เรียบร้อย`);
+  renderSOTable();
+}
+
+/* ================= RETURNS ================= */
+function renderReturns(view){
+  view.innerHTML = `
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>บันทึกสินค้าคืน</h3>
+        <div class="sub">ระบุเหตุผลการคืนเพื่อกำหนดแนวทางจัดการที่เหมาะสม</div>
+        <div class="form-row">
+          <div><label>สินค้า (SKU)</label><select id="rtSku">${store.products.map(p=>`<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+          <div><label>จำนวน</label><input type="number" id="rtQty" min="1" value="5"></div>
+          <div><label>เหตุผล</label>
+            <select id="rtReason">
+              <option value="damaged">ชำรุด</option>
+              <option value="excess">สั่งเกิน</option>
+              <option value="wrong_spec">ผิดสเปค</option>
+            </select>
+          </div>
+          <div><label>ตำแหน่งรับคืน</label><select id="rtLoc">${store.locations.map(l=>`<option value="${l.code}">${l.code}</option>`).join('')}</select></div>
+        </div>
+        <button id="rtBtn">บันทึกการคืนสินค้า</button>
+        <div class="hint">ระบบจะแนะนำวิธีจัดการอัตโนมัติตามเหตุผลที่เลือก</div>
+      </div>
+      <div class="card">
+        <h3>รายการคืนสินค้า</h3>
+        <div class="sub">ประวัติการคืนและวิธีจัดการที่เลือก</div>
+        <div id="returnsList"></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('rtBtn').addEventListener('click', ()=>{
+    const sku = document.getElementById('rtSku').value;
+    const qty = parseInt(document.getElementById('rtQty').value,10);
+    const reason = document.getElementById('rtReason').value;
+    const locCode = document.getElementById('rtLoc').value;
+    if(!qty || qty<=0){ toast('กรุณาระบุจำนวนให้ถูกต้อง', true); return; }
+
+    let decision, backToStock=false;
+    if(reason==='damaged'){ decision='ส่งคืนผู้ผลิต'; }
+    else if(reason==='wrong_spec'){ decision='ส่งคืนผู้ผลิต'; }
+    else { decision='นำกลับเข้าสต็อก'; backToStock=true; }
+
+    if(backToStock){
+      const loc = store.locations.find(l=>l.code===locCode);
+      if(locFree(loc) < qty){ toast(`ตำแหน่ง ${locCode} มีพื้นที่ไม่พอสำหรับรับคืน`, true); return; }
+      let inv = findInv(sku, locCode);
+      if(inv) inv.qty += qty; else store.inventory.push({sku, location:locCode, qty});
+      loc.used += qty;
+    }
+    store.returns.unshift({id:'RT-'+(1000+store.returns.length+1), sku, qty, reason, decision, ts:new Date()});
+    log('return', sku, qty, locCode, decision);
+    toast(`บันทึกคืนสินค้า ${sku} จำนวน ${qty} — ${decision}`);
+    renderReturnsList();
+  });
+  renderReturnsList();
+}
+function renderReturnsList(){
+  const el = document.getElementById('returnsList');
+  if(store.returns.length===0){ el.innerHTML='<div class="empty">ยังไม่มีรายการคืนสินค้า</div>'; return; }
+  const reasonLabel = {damaged:'ชำรุด', excess:'สั่งเกิน', wrong_spec:'ผิดสเปค'};
+  el.innerHTML = `<table><thead><tr><th>เลขที่</th><th>สินค้า</th><th>จำนวน</th><th>เหตุผล</th><th>การจัดการ</th></tr></thead><tbody>
+    ${store.returns.map(r=>`
+      <tr>
+        <td class="mono">${r.id}</td>
+        <td>${r.sku}</td>
+        <td class="mono">${r.qty}</td>
+        <td>${reasonLabel[r.reason]}</td>
+        <td>${r.decision==='นำกลับเข้าสต็อก' ? '<span class="tag ok">'+r.decision+'</span>' : '<span class="tag bad">'+r.decision+'</span>'}</td>
+      </tr>
+    `).join('')}
+  </tbody></table>`;
+}
+
+// ---------- init ----------
+renderAll();
+</script>
+</body>
+</html>
